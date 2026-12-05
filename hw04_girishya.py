@@ -3,6 +3,7 @@
 
 from pathlib import Path
 from collections import Counter
+import math
 
 def load_labels(label_path):
     """this helps read each document's relevance label into a dictionary."""
@@ -35,13 +36,49 @@ def load_documents(documents_folder):
 
     return documents
 
+def calculate_bim_weights(query, documents, labels):
+    """Calculate one smoothed BIM weight for each query term."""
+    total_documents = len(documents)  # N
+    total_relevant = sum(labels.values())  # R
+    weights = {}
+
+    # Count each query word once, even if it appears twice in the query.
+    for term in dict.fromkeys(tokenize(query)):
+        containing_term = 0  # n
+        relevant_containing_term = 0  # r
+
+        for file_name, document in documents.items():
+            if term in document["counts"]:
+                containing_term += 1
+                relevant_containing_term += labels[file_name]
+
+        # Compare the odds of seeing the term in each group.
+        relevant_odds = (relevant_containing_term + 0.5) / (
+            total_relevant - relevant_containing_term + 0.5
+        )
+
+        nonrelevant_with_term = containing_term - relevant_containing_term
+        nonrelevant_without_term = (
+            total_documents - total_relevant - nonrelevant_with_term
+        )
+        nonrelevant_odds = (nonrelevant_with_term + 0.5) / (
+            nonrelevant_without_term + 0.5
+        )
+
+        weights[term] = math.log10(relevant_odds / nonrelevant_odds)
+
+    return weights
+
+
 # Find the data files in the same folder as this script.
 folder = Path(__file__).resolve().parent
 
 query = (folder / "query1.txt").read_text(encoding="utf-8").strip()
 labels = load_labels(folder / "file_label_query1.txt")
 documents = load_documents(folder / "documents")
+weights = calculate_bim_weights(query, documents, labels)
 
+print(f"BIM weight for 'cathode': {weights['cathode']:.4f}")
 print("Documents loaded:", len(documents))
 print("Word count for 'data' in file_1:", documents["file_1"]["counts"]["data"])
 print(query)
