@@ -103,42 +103,62 @@ def calculate_metrics(top_results, labels):
 
     return precision, recall, f1
 
-# Find the data files in the same folder as this script.
+# this is for calculating  the average precision for querry 1
+
+def average_precision(ranking, labels):
+    """Average the precision values at ranks with relevant documents."""
+    total_relevant = sum(labels.values())
+    if total_relevant == 0:
+        return 0.0
+
+    relevant_found = 0
+    precision_sum = 0.0
+
+    for rank, (file_name, _) in enumerate(ranking, start=1):
+        if labels[file_name] == 1:
+            relevant_found += 1
+            # Record precision at this rank.
+            precision_sum += relevant_found / rank
+
+    return precision_sum / total_relevant
+
 folder = Path(__file__).resolve().parent
-
-query = (folder / "query1.txt").read_text(encoding="utf-8").strip()
-labels = load_labels(folder / "file_label_query1.txt")
 documents = load_documents(folder / "documents")
-weights = calculate_bim_weights(query, documents, labels)
-bim_ranking = rank_bim(documents, weights)
 
-print("\nBIM — Query 1 — Top 5")
+# Ask for k once and use it for both queries.
 while True:
     try:
-        k = int(input(f"How many results should we show (1–{len(bim_ranking)})? "))
-        if 1 <= k <= len(bim_ranking):
+        k = int(input(f"How many results should we show (1–{len(documents)})? "))
+        if 1 <= k <= len(documents):
             break
     except ValueError:
         pass
 
-    print(f"Enter a whole number from 1 to {len(bim_ranking)}.")
+    print(f"Enter a whole number from 1 to {len(documents)}.")
 
-# i want to Use the same top k results for printing and evaluating.
-top_results = bim_ranking[:k]
+ap_scores = []
 
-print(f"\nBIM — Query 1 — Top {k}")
-for file_name, score in top_results:
-    print(f"RSV{{{file_name}}} = {score:.4f}  Label: {labels[file_name]}")
+for query_number in (1, 2):
+    # Each query has its own relevance labels and BIM weights.
+    query = (folder / f"query{query_number}.txt").read_text(encoding="utf-8").strip()
+    labels = load_labels(folder / f"file_label_query{query_number}.txt")
+    weights = calculate_bim_weights(query, documents, labels)
+    ranking = rank_bim(documents, weights)
+    top_results = ranking[:k]
 
-precision, recall, f1 = calculate_metrics(top_results, labels)
-print(f"Precision@{k}: {precision:.4f}")
-print(f"Recall@{k}:    {recall:.4f}")
-print(f"F1@{k}:        {f1:.4f}")   
-print(f"BIM weight for 'cathode': {weights['cathode']:.4f}")
-print("Documents loaded:", len(documents))
-print("Word count for 'data' in file_1:", documents["file_1"]["counts"]["data"])
-print(query)
-print("Total labeled documents:", len(labels))
+    print(f"\nBIM — Query {query_number} — Top {k}")
+    for file_name, score in top_results:
+        print(f"RSV{{{file_name}}} = {score:.4f}  Label: {labels[file_name]}")
 
-# Relevant documents have a label of 1, so adding the labels counts them.
-print("Relevant documents:", sum(labels.values()))
+    precision, recall, f1 = calculate_metrics(top_results, labels)
+    print(f"Precision@{k}: {precision:.4f}")
+    print(f"Recall@{k}:    {recall:.4f}")
+    print(f"F1@{k}:        {f1:.4f}")
+
+    # Use the full ranking for average precision.
+    ap = average_precision(ranking, labels)
+    ap_scores.append(ap)
+    print(f"Average Precision: {ap:.4f}")
+
+map_score = sum(ap_scores) / len(ap_scores)
+print(f"\nBIM MAP: {map_score:.4f}")
