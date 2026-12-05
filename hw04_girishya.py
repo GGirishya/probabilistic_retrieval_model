@@ -69,6 +69,24 @@ def calculate_bim_weights(query, documents, labels):
 
     return weights
 
+def rank_bim(documents, weights):
+    """finding the BIM Score for` every document and return the highest scores first."""
+    ranking = []
+
+    for file_name, document in documents.items():
+        score = 0.0
+
+        # Add each matching query term's weight once.
+        for term, weight in weights.items():
+            if term in document["counts"]:
+                score += weight
+
+        ranking.append((file_name, score))
+
+    # here Sort by highest score first, then filename to break ties.
+    ranking.sort(key=lambda result: (-result[1], result[0]))
+    return ranking
+
 
 # Find the data files in the same folder as this script.
 folder = Path(__file__).resolve().parent
@@ -77,7 +95,12 @@ query = (folder / "query1.txt").read_text(encoding="utf-8").strip()
 labels = load_labels(folder / "file_label_query1.txt")
 documents = load_documents(folder / "documents")
 weights = calculate_bim_weights(query, documents, labels)
+bim_ranking = rank_bim(documents, weights)
 
+print("\nBIM — Query 1 — Top 5")
+for file_name, score in bim_ranking[:5]:
+    print(f"RSV{{{file_name}}} = {score:.4f}  Label: {labels[file_name]}")
+    
 print(f"BIM weight for 'cathode': {weights['cathode']:.4f}")
 print("Documents loaded:", len(documents))
 print("Word count for 'data' in file_1:", documents["file_1"]["counts"]["data"])
