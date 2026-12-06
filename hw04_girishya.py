@@ -199,10 +199,30 @@ for query_number in (1, 2):
 map_score = sum(ap_scores) / len(ap_scores)
 print(f"\nBIM MAP: {map_score:.4f}")
 
-query1 = (folder / "query1.txt").read_text(encoding="utf-8").strip()
-labels1 = load_labels(folder / "file_label_query1.txt")
-bm25_ranking = rank_bm25(query1, documents)
+bm25_ap_scores = []
 
-print(f"\nBM25 — Query 1 — Top {k}")
-for file_name, score in bm25_ranking[:k]:
-    print(f"RSV{{{file_name}}} = {score:.4f}  Label: {labels1[file_name]}")
+for query_number in (1, 2):
+    query_path = folder / f"query{query_number}.txt"
+    query = query_path.read_text(encoding="utf-8").strip()
+    labels = load_labels(folder / f"file_label_query{query_number}.txt")
+
+    ranking = rank_bm25(query, documents)
+    top_results = ranking[:k]
+
+    print(f"\nBM25 — Query {query_number} — Top {k}")
+    for file_name, score in top_results:
+        print(f"RSV{{{file_name}}} = {score:.4f}  Label: {labels[file_name]}")
+
+    # Evaluate the results shown to the user.
+    precision, recall, f1 = calculate_metrics(top_results, labels)
+    print(f"Precision@{k}: {precision:.4f}")
+    print(f"Recall@{k}:    {recall:.4f}")
+    print(f"F1@{k}:        {f1:.4f}")
+
+    # Average precision uses the full ranking.
+    ap = average_precision(ranking, labels)
+    bm25_ap_scores.append(ap)
+    print(f"Average Precision: {ap:.4f}")
+
+bm25_map = sum(bm25_ap_scores) / len(bm25_ap_scores)
+print(f"\nBM25 MAP: {bm25_map:.4f}")
