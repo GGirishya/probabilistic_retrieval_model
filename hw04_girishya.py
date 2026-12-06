@@ -157,72 +157,71 @@ def average_precision(ranking, labels):
             precision_sum += relevant_found / rank
 
     return precision_sum / total_relevant
+def print_query_results(query_number, ranking, labels, k):
+    """Print the top k results and their evaluation scores."""
+    print(f"=================== Query {query_number} ==========================")
 
-folder = Path(__file__).resolve().parent
-documents = load_documents(folder / "documents")
-
-# Ask for k once and use it for both queries.
-while True:
-    try:
-        k = int(input(f"How many results should we show (1–{len(documents)})? "))
-        if 1 <= k <= len(documents):
-            break
-    except ValueError:
-        pass
-
-    print(f"Enter a whole number from 1 to {len(documents)}.")
-
-ap_scores = []
-
-for query_number in (1, 2):
-    # Each query has its own relevance labels and BIM weights.
-    query = (folder / f"query{query_number}.txt").read_text(encoding="utf-8").strip()
-    labels = load_labels(folder / f"file_label_query{query_number}.txt")
-    weights = calculate_bim_weights(query, documents, labels)
-    ranking = rank_bim(documents, weights)
     top_results = ranking[:k]
-
-    print(f"\nBIM — Query {query_number} — Top {k}")
     for file_name, score in top_results:
-        print(f"RSV{{{file_name}}} = {score:.4f}  Label: {labels[file_name]}")
+        print(f"RSV{{{file_name}}} = {score:.4f}  {labels[file_name]}")
 
     precision, recall, f1 = calculate_metrics(top_results, labels)
-    print(f"Precision@{k}: {precision:.4f}")
-    print(f"Recall@{k}:    {recall:.4f}")
-    print(f"F1@{k}:        {f1:.4f}")
+    print(f"The Precision for k = {k} is P = {precision:.4f}")
+    print(f"The Recall for k = {k} is R = {recall:.4f}")
+    print(f"The F1 for k = {k} is F1 = {f1:.4f}")
 
-    # Use the full ranking for average precision.
-    ap = average_precision(ranking, labels)
-    ap_scores.append(ap)
-    print(f"Average Precision: {ap:.4f}")
 
-map_score = sum(ap_scores) / len(ap_scores)
-print(f"\nBIM MAP: {map_score:.4f}")
+def main():
+    folder = Path(__file__).resolve().parent
+    documents = load_documents(folder / "documents")
 
-bm25_ap_scores = []
+    # Ask for k once and reuse it for both models.
+    while True:
+        try:
+            k = int(input(f"How many results should we show (1–{len(documents)})? "))
+            if 1 <= k <= len(documents):
+                break
+        except ValueError:
+            pass
 
-for query_number in (1, 2):
-    query_path = folder / f"query{query_number}.txt"
-    query = query_path.read_text(encoding="utf-8").strip()
-    labels = load_labels(folder / f"file_label_query{query_number}.txt")
+        print(f"Enter a whole number from 1 to {len(documents)}.")
 
-    ranking = rank_bm25(query, documents)
-    top_results = ranking[:k]
+    print()
+    print("=================== CSC734-IR Homework 04 ===================")
+    print("First Name: Guillaume")
+    print("Last Name: Girishya")
+    print("GitHub Repository: https://github.com/GGirishya/probabilistic_retrieval_model")
+    print("=============================================================")
 
-    print(f"\nBM25 — Query {query_number} — Top {k}")
-    for file_name, score in top_results:
-        print(f"RSV{{{file_name}}} = {score:.4f}  Label: {labels[file_name]}")
+    queries = []
+    for query_number in (1, 2):
+        query_path = folder / f"query{query_number}.txt"
+        query = query_path.read_text(encoding="utf-8").strip()
+        labels = load_labels(folder / f"file_label_query{query_number}.txt")
+        queries.append((query_number, query, labels))
 
-    # Evaluate the results shown to the user.
-    precision, recall, f1 = calculate_metrics(top_results, labels)
-    print(f"Precision@{k}: {precision:.4f}")
-    print(f"Recall@{k}:    {recall:.4f}")
-    print(f"F1@{k}:        {f1:.4f}")
+    print("=============== The Binary Independence Model ===============")
+    bim_ap_scores = []
+    for query_number, query, labels in queries:
+        weights = calculate_bim_weights(query, documents, labels)
+        ranking = rank_bim(documents, weights)
+        print_query_results(query_number, ranking, labels, k)
 
-    # Average precision uses the full ranking.
-    ap = average_precision(ranking, labels)
-    bm25_ap_scores.append(ap)
-    print(f"Average Precision: {ap:.4f}")
+        # Average precision uses the full ranking.
+        bim_ap_scores.append(average_precision(ranking, labels))
 
-bm25_map = sum(bm25_ap_scores) / len(bm25_ap_scores)
-print(f"\nBM25 MAP: {bm25_map:.4f}")
+    print(f"MAP = {sum(bim_ap_scores) / len(bim_ap_scores):.4f}")
+    print("=============================================================")
+
+    print("============================ BM25 ===========================")
+    bm25_ap_scores = []
+    for query_number, query, labels in queries:
+        ranking = rank_bm25(query, documents)
+        print_query_results(query_number, ranking, labels, k)
+        bm25_ap_scores.append(average_precision(ranking, labels))
+
+    print(f"MAP = {sum(bm25_ap_scores) / len(bm25_ap_scores):.4f}")
+
+
+if __name__ == "__main__":
+    main()
