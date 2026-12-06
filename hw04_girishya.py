@@ -86,6 +86,42 @@ def rank_bim(documents, weights):
     # here Sort by highest score first, then filename to break ties.
     ranking.sort(key=lambda result: (-result[1], result[0]))
     return ranking
+#  addding a term's weight once if it appears
+def rank_bm25(query, documents):
+    """Score and rank documents using BM25."""
+    k1 = 1.5
+    b = 0.75
+    total_documents = len(documents)
+    average_length = sum(doc["length"] for doc in documents.values()) / total_documents
+
+    # Count how many documents contain each unique query term.
+    idf = {}
+    for term in dict.fromkeys(tokenize(query)):
+        document_frequency = sum(
+            term in doc["counts"] for doc in documents.values()
+        )
+        idf[term] = math.log10(
+            (total_documents - document_frequency + 0.5)
+            / (document_frequency + 0.5)
+        )
+
+    ranking = []
+    for file_name, document in documents.items():
+        length_factor = 1 - b + b * document["length"] / average_length
+        score = 0.0
+
+        for term, weight in idf.items():
+            term_frequency = document["counts"][term]
+            # Repeated matches help, but each extra match helps less.
+            score += weight * (
+                (k1 + 1) * term_frequency
+                / (term_frequency + k1 * length_factor)
+            )
+
+        ranking.append((file_name, score))
+
+    ranking.sort(key=lambda result: (-result[1], result[0]))
+    return ranking
 
 # this funtion is sused to calculate the precision, recall and F1 score for the top results.
 def calculate_metrics(top_results, labels):
@@ -162,3 +198,11 @@ for query_number in (1, 2):
 
 map_score = sum(ap_scores) / len(ap_scores)
 print(f"\nBIM MAP: {map_score:.4f}")
+
+query1 = (folder / "query1.txt").read_text(encoding="utf-8").strip()
+labels1 = load_labels(folder / "file_label_query1.txt")
+bm25_ranking = rank_bm25(query1, documents)
+
+print(f"\nBM25 — Query 1 — Top {k}")
+for file_name, score in bm25_ranking[:k]:
+    print(f"RSV{{{file_name}}} = {score:.4f}  Label: {labels1[file_name]}")
